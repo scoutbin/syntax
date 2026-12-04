@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -196,7 +197,10 @@ func TestPoolParseTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Put(ctx, inst)
-	if _, err := inst.Parse(ctx, goSource); !errors.Is(err, context.DeadlineExceeded) {
+	// The source must take longer to parse than the coarsest timer resolution
+	// (about 16ms on Windows), or the parse can finish before the timeout fires.
+	slow := []byte("package p\n\n" + strings.Repeat("func F() { if a { b() } else { c() } }\n", 10_000))
+	if _, err := inst.Parse(ctx, slow); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want DeadlineExceeded", err)
 	}
 }
