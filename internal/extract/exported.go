@@ -1,9 +1,11 @@
-package symbols
+package extract
 
 import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/scoutbin/syntax/symbols"
 )
 
 // exported applies the built-in rule of the language to a definition the query did not
@@ -30,7 +32,7 @@ func (b *builder) exported(d *definition, name string) bool {
 		rest, ok := strings.CutPrefix(b.text(span{start: d.span.start, end: d.name.start}), "pub")
 		return ok && (rest == "" || !isWordByte(rest[0]))
 	case "java", "csharp":
-		if d.parent != nil && d.parent.kind == Interface {
+		if d.parent != nil && d.parent.kind == symbols.Interface {
 			return true
 		}
 		for word := range strings.FieldsFuncSeq(b.text(span{start: d.span.start, end: d.name.start}), func(r rune) bool { return r >= utf8.RuneSelf || !isWordByte(byte(r)) }) {

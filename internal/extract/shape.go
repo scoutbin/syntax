@@ -1,4 +1,4 @@
-package symbols
+package extract
 
 import (
 	"cmp"
@@ -10,6 +10,7 @@ import (
 	"github.com/scoutbin/syntax/internal/wasm"
 	"github.com/scoutbin/syntax/lang"
 	"github.com/scoutbin/syntax/shape"
+	"github.com/scoutbin/syntax/symbols"
 )
 
 // Classes of tokens, so that an anonymous token and a named node of the same
@@ -171,7 +172,7 @@ func Snippet(ctx context.Context, inst *wasm.Instance, l lang.Language, src []by
 
 // shapes sets the shape of every callable symbol with a body. syms are the
 // symbols of the definitions of b, in the same order.
-func (b *builder) shapes(ctx context.Context, inst *wasm.Instance, tree *wasm.Tree, syms []Symbol) error {
+func (b *builder) shapes(ctx context.Context, inst *wasm.Instance, tree *wasm.Tree, syms []symbols.Symbol) error {
 	var sh *shaper
 	for i, d := range b.defs {
 		if !syms[i].Kind.Callable() || d.body == nil {

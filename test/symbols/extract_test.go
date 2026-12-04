@@ -54,10 +54,10 @@ func TestExported(t *testing.T) {
 			"package p\nfunc A() {}\nfunc a() {}\n",
 			map[string]bool{"A": true, "a": false}},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := extract(t, rt, withTags(t, tc.lang, tc.tags), []byte(tc.src))
+			f := extract(t, eng, withTags(t, tc.lang, tc.tags), []byte(tc.src))
 			got := map[string]bool{}
 			for _, s := range f.Symbols {
 				got[s.Name] = s.Exported
@@ -75,11 +75,11 @@ func TestExported(t *testing.T) {
 }
 
 func TestCuts(t *testing.T) {
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	l := withTags(t, "go", `(function_declaration name: (identifier) @name body: (block) @body) @definition.function`)
 	long := strings.Repeat("a", 300)
 	src := "package p\n\n// " + strings.Repeat("d", 600) + "\nfunc F(" + long + " int) {\n}\n"
-	f := extract(t, rt, l, []byte(src))
+	f := extract(t, eng, l, []byte(src))
 	if len(f.Symbols) != 1 {
 		t.Fatalf("symbols = %d", len(f.Symbols))
 	}
@@ -94,7 +94,7 @@ func TestCuts(t *testing.T) {
 
 func TestOtherKind(t *testing.T) {
 	l := withTags(t, "go", `(function_declaration name: (identifier) @name) @definition.macro`)
-	f := extract(t, newRuntime(t), l, []byte("package p\nfunc F() {}\n"))
+	f := extract(t, newEngine(t), l, []byte("package p\nfunc F() {}\n"))
 	if len(f.Symbols) != 1 || f.Symbols[0].Kind != symbols.Other || f.Symbols[0].Tag != "macro" {
 		t.Fatalf("symbols = %+v", f.Symbols)
 	}
@@ -103,12 +103,12 @@ func TestOtherKind(t *testing.T) {
 func TestPartialFileKeepsValidSymbols(t *testing.T) {
 	const query = `(function_declaration name: (identifier) @name) @definition.function`
 	l := withTags(t, "go", query)
-	rt := newRuntime(t)
-	clean := extract(t, rt, l, []byte("package p\nfunc A() {}\n"))
+	eng := newEngine(t)
+	clean := extract(t, eng, l, []byte("package p\nfunc A() {}\n"))
 	if clean.Partial {
 		t.Error("clean file is partial")
 	}
-	f := extract(t, rt, l, []byte("package p\nfunc A() {}\nfunc B( {\nfunc C() {}\n"))
+	f := extract(t, eng, l, []byte("package p\nfunc A() {}\nfunc B( {\nfunc C() {}\n"))
 	if !f.Partial {
 		t.Error("file with a syntax error is not partial")
 	}
@@ -123,9 +123,9 @@ func TestContainerAndOrder(t *testing.T) {
 (function_definition name: (identifier) @name) @definition.function
 `)
 	src := []byte("class A:\n    def m(self):\n        def inner(): pass\n\ndef f(): pass\n")
-	rt := newRuntime(t)
-	f := extract(t, rt, l, src)
-	if again := extract(t, rt, l, src); render(again) != render(f) {
+	eng := newEngine(t)
+	f := extract(t, eng, l, src)
+	if again := extract(t, eng, l, src); render(again) != render(f) {
 		t.Error("two extractions of the same file differ")
 	}
 	var got []string
@@ -155,10 +155,10 @@ func TestFallbackSignatureSkipsSiblingNames(t *testing.T) {
 			"package p\nconst c = 1, 2\n",
 			map[string]string{"c": "= 1, 2"}},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := extract(t, rt, withTags(t, "go", tc.tags), []byte(tc.src))
+			f := extract(t, eng, withTags(t, "go", tc.tags), []byte(tc.src))
 			got := map[string]string{}
 			for _, s := range f.Symbols {
 				got[s.Name] = s.Signature
@@ -206,10 +206,10 @@ func TestSignatureGap(t *testing.T) {
 			"fn id<T>(x: T) -> T { x }\nfn spaced <T>(x: T) {}\n",
 			map[string]sig{"id": {"<T>(x: T) -> T", false}, "spaced": {"<T>(x: T)", true}}},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := extract(t, rt, withTags(t, tc.lang, tc.tags), []byte(tc.src))
+			f := extract(t, eng, withTags(t, tc.lang, tc.tags), []byte(tc.src))
 			got := map[string]sig{}
 			for _, s := range f.Symbols {
 				got[s.Name] = sig{s.Signature, s.Spaced}
@@ -241,14 +241,14 @@ func TestGoBuildConstraint(t *testing.T) {
 		{"after the package clause", "go", "package p\n\n//go:build ignore\n\nvar x int\n", symbols.BuildAll},
 		{"other languages carry none", "python", "#go:build ignore\n\nimport os\n", symbols.BuildAll},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
 			l, ok := lang.ByID(tc.lang)
 			if !ok {
 				t.Fatalf("unknown language %s", tc.lang)
 			}
-			if got := extract(t, rt, l, []byte(tc.src)).Build; got != tc.want {
+			if got := extract(t, eng, l, []byte(tc.src)).Build; got != tc.want {
 				t.Errorf("build = %d, want %d", got, tc.want)
 			}
 		})

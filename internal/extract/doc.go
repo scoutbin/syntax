@@ -1,7 +1,9 @@
-package symbols
+package extract
 
 import (
 	"strings"
+
+	"github.com/scoutbin/syntax/symbols"
 )
 
 // commentSyntax is how a language writes the comments that document a definition.
@@ -35,7 +37,7 @@ func (b *builder) doc(d *definition, startLine int) string {
 	} else if syntax, ok := commentSyntaxes[b.lang]; ok {
 		raw = b.commentAbove(syntax, startLine)
 	}
-	return cut(clean(raw), MaxDoc)
+	return cut(clean(raw), symbols.MaxDoc)
 }
 
 // commentAbove returns the lines of the comment block that ends directly above line n,

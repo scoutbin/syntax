@@ -18,7 +18,7 @@ func TestFixtureOutlines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, dir := range dirs {
 		l, ok := lang.ByID(dir.Name())
 		if !ok {
@@ -33,7 +33,7 @@ func TestFixtureOutlines(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := render(extract(t, rt, l, src))
+			got := render(extract(t, eng, l, src))
 			golden := filepath.Join(fixtureDir, l.ID, "outline.txt")
 			if *update {
 				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {

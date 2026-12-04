@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/scoutbin/syntax/internal/extract"
 	"github.com/scoutbin/syntax/internal/wasm"
 	"github.com/scoutbin/syntax/lang"
 	"github.com/scoutbin/syntax/lang/core"
@@ -47,10 +48,12 @@ func (e *Engine) Extract(ctx context.Context, l lang.Language, src []byte) (symb
 		return symbols.File{}, err
 	}
 	defer pool.Put(ctx, inst)
-	return symbols.Extract(ctx, inst, l, src)
+	return extract.File(ctx, inst, l, src)
 }
 
-// Snippet parses src as language l and returns its shape, see symbols.Snippet.
+// Snippet reads src, a function in language l, and returns the shape of its
+// body. ok is false when src does not parse without errors or defines no
+// function with a body.
 func (e *Engine) Snippet(ctx context.Context, l lang.Language, src []byte) (shape.Shape, bool, error) {
 	pool := e.pool(l)
 	inst, err := pool.Get(ctx)
@@ -58,7 +61,7 @@ func (e *Engine) Snippet(ctx context.Context, l lang.Language, src []byte) (shap
 		return shape.Shape{}, false, err
 	}
 	defer pool.Put(ctx, inst)
-	return symbols.Snippet(ctx, inst, l, src)
+	return extract.Snippet(ctx, inst, l, src)
 }
 
 func (e *Engine) pool(l lang.Language) *wasm.Pool {

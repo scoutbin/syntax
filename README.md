@@ -5,7 +5,7 @@ wazero, shared by scoutbin tools. No cgo.
 
 - `engine` parses files with the embedded grammars
 - `lang` lists the built-in languages and detects the language of a file
-- `symbols` turns tags query captures into symbols
+- `symbols` is the data model of the symbols a file defines
 - `shape` fingerprints the structure of code
 
 The grammar build is reproducible: see `scripts/grammars`. Third-party notices

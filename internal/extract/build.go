@@ -1,28 +1,16 @@
-package symbols
+package extract
 
 import (
 	"bytes"
 	"strings"
-)
 
-// Build is how the build constraints in the header of a file bear on whether
-// the compiler reads it. Only Go files carry one.
-type Build uint8
-
-const (
-	// BuildAll is a file without a build constraint.
-	BuildAll Build = iota
-	// BuildTagged is a file that a constraint limits to some builds.
-	BuildTagged
-	// BuildIgnored is a file that no normal build compiles: its constraint is
-	// just the tag ignore.
-	BuildIgnored
+	"github.com/scoutbin/syntax/symbols"
 )
 
 // goBuild reads the build constraint of a Go file as the go command does: from
 // the run of line comments and blank lines at the top, up to its last blank
 // line. A //go:build line wins over // +build lines.
-func goBuild(src []byte) Build {
+func goBuild(src []byte) symbols.Build {
 	end, pos := 0, 0
 	for pos < len(src) {
 		line, _, _ := bytes.Cut(src[pos:], []byte("\n"))
@@ -54,12 +42,12 @@ func goBuild(src []byte) Build {
 	case len(legacy) > 0:
 		return buildOf(len(legacy) == 1 && legacy[0] == "+build ignore")
 	}
-	return BuildAll
+	return symbols.BuildAll
 }
 
-func buildOf(ignored bool) Build {
+func buildOf(ignored bool) symbols.Build {
 	if ignored {
-		return BuildIgnored
+		return symbols.BuildIgnored
 	}
-	return BuildTagged
+	return symbols.BuildTagged
 }

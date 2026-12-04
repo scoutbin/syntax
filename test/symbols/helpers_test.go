@@ -6,35 +6,27 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/scoutbin/syntax/internal/wasm"
+	"github.com/scoutbin/syntax/engine"
 	"github.com/scoutbin/syntax/lang"
-	"github.com/scoutbin/syntax/lang/core"
 	"github.com/scoutbin/syntax/symbols"
 )
 
 // extract runs the real grammar of l over src.
-func extract(t testing.TB, rt *wasm.Runtime, l lang.Language, src []byte) symbols.File {
+func extract(t testing.TB, eng *engine.Engine, l lang.Language, src []byte) symbols.File {
 	t.Helper()
-	ctx := context.Background()
-	pool := wasm.NewPool(rt, wasm.NewModule(core.Wasm), wasm.NewModule(l.Wasm), l.Symbol)
-	defer pool.Close(ctx)
-	inst, err := pool.Get(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Put(ctx, inst)
-	f, err := symbols.Extract(ctx, inst, l, src)
+	f, err := eng.Extract(context.Background(), l, src)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return f
 }
 
-func newRuntime(t testing.TB) *wasm.Runtime {
+func newEngine(t testing.TB) *engine.Engine {
 	t.Helper()
-	rt := wasm.NewRuntime(context.Background())
-	t.Cleanup(func() { rt.Close(context.Background()) })
-	return rt
+	ctx := context.Background()
+	eng := engine.New(ctx, "")
+	t.Cleanup(func() { eng.Close(ctx) })
+	return eng
 }
 
 // render writes one line per symbol, reference and import, with every field the query

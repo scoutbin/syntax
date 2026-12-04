@@ -5,19 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/scoutbin/syntax/internal/wasm"
+	"github.com/scoutbin/syntax/engine"
 	"github.com/scoutbin/syntax/lang"
-	"github.com/scoutbin/syntax/lang/core"
 	"github.com/scoutbin/syntax/shape"
-	"github.com/scoutbin/syntax/symbols"
 )
 
 // shapesOf returns the shape of every callable symbol of src by name.
-func shapesOf(t *testing.T, rt *wasm.Runtime, id, src string) map[string]shape.Shape {
+func shapesOf(t *testing.T, eng *engine.Engine, id, src string) map[string]shape.Shape {
 	t.Helper()
 	l, _ := lang.ByID(id)
 	out := map[string]shape.Shape{}
-	for _, s := range extract(t, rt, l, []byte(src)).Symbols {
+	for _, s := range extract(t, eng, l, []byte(src)).Symbols {
 		if s.Kind.Callable() {
 			out[s.Name] = s.Shape
 		}
@@ -91,10 +89,10 @@ function sub(x: number, y: number): number { return x - y; }
 			differ: [][2]string{{"add", "sub"}},
 		},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := shapesOf(t, rt, tc.lang, tc.src)
+			got := shapesOf(t, eng, tc.lang, tc.src)
 			for _, p := range tc.same {
 				a, b := got[p[0]], got[p[1]]
 				if a.Size == 0 || a.Whole != b.Whole || a.Size != b.Size {
@@ -131,26 +129,19 @@ func TestSnippetShape(t *testing.T) {
 		{"no function", "go", "package p\nvar x = 1", "", "", false},
 		{"python function", "python", "def f(p, q):\n    return p + q\n", "def add(x, y):\n    return x + y\n", "add", true},
 	}
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	ctx := context.Background()
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
 			l, _ := lang.ByID(tc.lang)
-			pool := wasm.NewPool(rt, wasm.NewModule(core.Wasm), wasm.NewModule(l.Wasm), l.Symbol)
-			defer pool.Close(ctx)
-			inst, err := pool.Get(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer pool.Put(ctx, inst)
-			got, ok, err := symbols.Snippet(ctx, inst, l, []byte(tc.src))
+			got, ok, err := eng.Snippet(ctx, l, []byte(tc.src))
 			if err != nil || ok != tc.ok {
 				t.Fatalf("ok = %v, %v, want %v", ok, err, tc.ok)
 			}
 			if !ok {
 				return
 			}
-			if want := shapesOf(t, rt, tc.lang, tc.fixture)[tc.want]; got.Whole != want.Whole || got.Size != want.Size {
+			if want := shapesOf(t, eng, tc.lang, tc.fixture)[tc.want]; got.Whole != want.Whole || got.Size != want.Size {
 				t.Fatalf("snippet %+v, function %+v, want one shape", got, want)
 			}
 		})
@@ -158,9 +149,9 @@ func TestSnippetShape(t *testing.T) {
 }
 
 func TestBodyShapeOfAHugeFunction(t *testing.T) {
-	rt := newRuntime(t)
+	eng := newEngine(t)
 	body := strings.Repeat("\tx = f(x, 1)\n", 20000)
-	got := shapesOf(t, rt, "go", "package p\n\nfunc big(x int) int {\n"+body+"\treturn x\n}\n\nfunc small(x int) int {\n"+body[:len(body)/2]+"\treturn x\n}\n")
+	got := shapesOf(t, eng, "go", "package p\n\nfunc big(x int) int {\n"+body+"\treturn x\n}\n\nfunc small(x int) int {\n"+body[:len(body)/2]+"\treturn x\n}\n")
 	if got["big"].Size <= got["small"].Size || got["small"].Size < 100000 || len(got["big"].Grams) > shape.MaxGrams {
 		t.Fatalf("big %d tokens with %d grams, small %d tokens", got["big"].Size, len(got["big"].Grams), got["small"].Size)
 	}
