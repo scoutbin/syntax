@@ -1,7 +1,8 @@
 ; explore's symbol query for TypeScript. A definition that two patterns match keeps the
 ; one listed last, so a refinement follows the general pattern it narrows. @_export_decl
 ; and @_export_name feed the export rule: they mark the declaration of an export
-; statement and the names of an export clause.
+; statement and the names of an export clause. @_hidden_member marks a class member with
+; a private or protected modifier.
 
 (function_declaration
   name: (identifier) @name
@@ -174,6 +175,9 @@
     (export_clause (export_specifier name: (identifier) @_export_name))
     (identifier) @_export_name
   ])
+
+(class_body
+  (_ (accessibility_modifier ["private" "protected"])) @_hidden_member)
 
 (import_statement
   source: (string) @import)

@@ -95,13 +95,14 @@ type builder struct {
 	src   []byte
 	lines text.Lines
 
-	defs        []*definition
-	defIndex    map[[2]uint32]int // name node to its index in defs
-	docs        []span            // @doc captures outside a definition match
-	refs        []positioned[symbols.Reference]
-	imports     []positioned[symbols.Import]
-	exportDecls []span // internal captures, see exported
-	exportNames map[string]bool
+	defs          []*definition
+	defIndex      map[[2]uint32]int // name node to its index in defs
+	docs          []span            // @doc captures outside a definition match
+	refs          []positioned[symbols.Reference]
+	imports       []positioned[symbols.Import]
+	exportDecls   []span // internal captures, see exported
+	exportNames   map[string]bool
+	hiddenMembers []span
 }
 
 func (b *builder) text(s span) string { return string(b.src[s.start:s.end]) }
@@ -133,6 +134,8 @@ func (b *builder) add(q *wasm.Query, group []wasm.Capture) {
 			imports = append(imports, s)
 		case capture == "_export_decl":
 			b.exportDecls = append(b.exportDecls, s)
+		case capture == "_hidden_member":
+			b.hiddenMembers = append(b.hiddenMembers, s)
 		case capture == "_export_name":
 			b.exportNames[b.text(s)] = true
 		case strings.HasPrefix(capture, "definition."):

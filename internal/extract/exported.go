@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -13,7 +14,10 @@ import (
 //
 // TypeScript and JavaScript need the file's export statements, which only the query
 // sees. It marks the declaration of an export statement with @_export_decl and each
-// name in an export clause with @_export_name.
+// name in an export clause with @_export_name. A member of a class or interface is
+// exported when its parent is and it is not private: the query marks a member with a
+// private or protected modifier with @_hidden_member, and a name that starts with # is
+// private by language.
 func (b *builder) exported(d *definition, name string) bool {
 	switch b.lang {
 	case "go":
@@ -22,6 +26,10 @@ func (b *builder) exported(d *definition, name string) bool {
 	case "python":
 		return !strings.HasPrefix(name, "_")
 	case "typescript", "javascript":
+		if d.parent != nil && (d.parent.kind == symbols.Class || d.parent.kind == symbols.Interface) {
+			return !strings.HasPrefix(name, "#") && !slices.Contains(b.hiddenMembers, d.span) &&
+				(d.parent.exported || b.exported(d.parent, b.text(d.parent.name)))
+		}
 		for _, decl := range b.exportDecls {
 			if decl == d.span {
 				return true

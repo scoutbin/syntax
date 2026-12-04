@@ -74,6 +74,89 @@ func TestExported(t *testing.T) {
 	}
 }
 
+func TestExportedMembers(t *testing.T) {
+	testcases := []struct {
+		name string
+		lang string
+		src  string
+		want map[string]bool
+	}{
+		{"public and unmodified methods", "typescript",
+			"export class C { public a(): void {} b(): void {} }",
+			map[string]bool{"C": true, "a": true, "b": true}},
+		{"private and protected members", "typescript",
+			"export class C { private a(): void {} protected b(): void {} private f = 1; protected g: number; h = 2 }",
+			map[string]bool{"C": true, "a": false, "b": false, "f": false, "g": false, "h": true}},
+		{"hash private members", "typescript",
+			"export class C { #f = 1; #m(): void {} g = 2 }",
+			map[string]bool{"C": true, "#f": false, "#m": false, "g": true}},
+		{"static and readonly modifiers", "typescript",
+			"export class C { static a(): void {} private static b(): void {} public static readonly f = 1; protected static readonly g = 1; static async c(): Promise<void> {} override d(): void {} }",
+			map[string]bool{"C": true, "a": true, "b": false, "f": true, "g": false, "c": true, "d": true}},
+		{"decorated members", "typescript",
+			"export class C { @dec(\"private\") a(): void {} @dec private b(): void {} @dec() f = 1; @dec protected g = 1 }",
+			map[string]bool{"C": true, "a": true, "b": false, "f": true, "g": false}},
+		{"accessors", "typescript",
+			"export class C { get a(): number { return 1 } private set b(v: number) {} }",
+			map[string]bool{"C": true, "a": true, "b": false}},
+		{"abstract class", "typescript",
+			"export abstract class C { abstract a(): void; protected abstract b(): void; c(): void {} }",
+			map[string]bool{"C": true, "a": true, "b": false, "c": true}},
+		{"members of a class that is not exported", "typescript",
+			"class C { a(): void {} public b = 1 }",
+			map[string]bool{"C": false, "a": false, "b": false}},
+		{"members of a class in a function", "typescript",
+			"export function f() { class C { a(): void {} } }",
+			map[string]bool{"f": true, "C": false, "a": false}},
+		{"members of a class exported by a clause", "typescript",
+			"class C { a(): void {} private b(): void {} }\nexport { C };",
+			map[string]bool{"C": true, "a": true, "b": false}},
+		{"members of a default export", "typescript",
+			"export default class C { a(): void {} private b(): void {} }",
+			map[string]bool{"C": true, "a": true, "b": false}},
+		{"members of an exported interface", "typescript",
+			"export interface I { a(): void; f: number }",
+			map[string]bool{"I": true, "a": true, "f": true}},
+		{"members of an interface that is not exported", "typescript",
+			"interface I { a(): void; f: number }",
+			map[string]bool{"I": false, "a": false, "f": false}},
+		{"members of a nested exported class", "typescript",
+			"export namespace N { export class C { a(): void {} } class D { b(): void {} } }",
+			map[string]bool{"N": true, "C": true, "a": true, "D": false, "b": false}},
+		{"members of an exported ambient class", "typescript",
+			"export declare class C { a(): void; private b(): void }",
+			map[string]bool{"C": true, "a": true, "b": false}},
+		{"javascript class", "javascript",
+			"export class C { #x = 1; a() {} static b() {} #m() {} }",
+			map[string]bool{"C": true, "#x": false, "a": true, "b": true, "#m": false}},
+		{"javascript class that is not exported", "javascript",
+			"class C { a() {} }",
+			map[string]bool{"C": false, "a": false}},
+		{"javascript default export", "javascript",
+			"export default class C { a() {} #b = 1 }",
+			map[string]bool{"C": true, "a": true, "#b": false}},
+		{"object literal methods are not members", "typescript",
+			"export const o = { a() {} };",
+			map[string]bool{"o": true, "a": false}},
+	}
+	eng := newEngine(t)
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			l, ok := lang.ByID(tc.lang)
+			if !ok {
+				t.Fatalf("unknown language %s", tc.lang)
+			}
+			got := map[string]bool{}
+			for _, s := range extract(t, eng, l, []byte(tc.src)).Symbols {
+				got[s.Name] = s.Exported
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("exported = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCuts(t *testing.T) {
 	eng := newEngine(t)
 	l := withTags(t, "go", `(function_declaration name: (identifier) @name body: (block) @body) @definition.function`)
