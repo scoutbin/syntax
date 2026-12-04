@@ -64,6 +64,54 @@ func (e *Engine) Snippet(ctx context.Context, l lang.Language, src []byte) (shap
 	return extract.Snippet(ctx, inst, l, src)
 }
 
+// Node is one node of a syntax tree.
+type Node struct {
+	Kind       string // grammar node type, or the literal text of an anonymous token
+	Named      bool
+	Depth      int
+	Start, End int // byte offsets into src
+}
+
+// Nodes parses src as language l and returns every node of the tree in
+// pre-order, anonymous tokens included. Syntax errors do not fail the call:
+// ERROR and MISSING nodes are part of the result. An error means the file
+// could not be parsed, for example because it hit the time or memory limit.
+func (e *Engine) Nodes(ctx context.Context, l lang.Language, src []byte) ([]Node, error) {
+	pool := e.pool(l)
+	inst, err := pool.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer pool.Put(ctx, inst)
+	tree, err := inst.Parse(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	defer tree.Close(ctx)
+	raw, err := inst.Nodes(ctx, tree)
+	if err != nil {
+		return nil, err
+	}
+	type symbol struct {
+		id    uint32
+		named bool
+	}
+	kinds := map[symbol]string{}
+	out := make([]Node, len(raw))
+	for i, n := range raw {
+		key := symbol{n.Symbol, n.Named}
+		kind, ok := kinds[key]
+		if !ok {
+			if kind, err = inst.SymbolName(ctx, n.Symbol); err != nil {
+				return nil, err
+			}
+			kinds[key] = kind
+		}
+		out[i] = Node{Kind: kind, Named: n.Named, Depth: int(n.Depth), Start: int(n.Start), End: int(n.End)}
+	}
+	return out, nil
+}
+
 func (e *Engine) pool(l lang.Language) *wasm.Pool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
