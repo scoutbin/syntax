@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/scoutbin/syntax/internal/extract"
 	"github.com/scoutbin/syntax/internal/wasm"
@@ -15,10 +16,35 @@ import (
 	"github.com/scoutbin/syntax/symbols"
 )
 
+var (
+	// ErrTimeout is wrapped by the error of a call whose parse ran out of the parse
+	// timeout. A caller whose own context ended gets that context's error instead.
+	ErrTimeout = wasm.ErrTimeout
+	// ErrGrammar is wrapped by the error of a call for a language whose grammar failed to
+	// load. Every call for that language fails the same way.
+	ErrGrammar = wasm.ErrGrammar
+)
+
+// DefaultParseTimeout is the time limit of one parse unless WithParseTimeout sets another.
+const DefaultParseTimeout = wasm.DefaultParseTimeout
+
+// Option configures an Engine.
+type Option func(*config)
+
+type config struct {
+	parseTimeout time.Duration
+}
+
+// WithParseTimeout sets the time limit of one parse. The default is DefaultParseTimeout.
+func WithParseTimeout(d time.Duration) Option {
+	return func(c *config) { c.parseTimeout = d }
+}
+
 // Engine extracts the symbols of files. It is safe for concurrent use.
 type Engine struct {
-	rt   *wasm.Runtime
-	core *wasm.Module
+	rt           *wasm.Runtime
+	core         *wasm.Module
+	parseTimeout time.Duration
 
 	mu    sync.Mutex
 	pools map[string]*wasm.Pool
@@ -27,20 +53,27 @@ type Engine struct {
 // New returns an engine. Close it when done. A compiledDir keeps compiled
 // grammars between calls and must be private to the current user. Empty means
 // compile in memory.
-func New(ctx context.Context, compiledDir string) *Engine {
-	var opts []wasm.Option
+func New(ctx context.Context, compiledDir string, opts ...Option) *Engine {
+	c := config{parseTimeout: DefaultParseTimeout}
+	for _, opt := range opts {
+		opt(&c)
+	}
+	var rtOpts []wasm.Option
 	if compiledDir != "" {
-		opts = append(opts, wasm.WithCompilationCacheDir(compiledDir))
+		rtOpts = append(rtOpts, wasm.WithCompilationCacheDir(compiledDir))
 	}
 	return &Engine{
-		rt:    wasm.NewRuntime(ctx, opts...),
-		core:  wasm.NewModule(core.Wasm),
-		pools: map[string]*wasm.Pool{},
+		rt:           wasm.NewRuntime(ctx, rtOpts...),
+		core:         wasm.NewModule(core.Wasm),
+		parseTimeout: c.parseTimeout,
+		pools:        map[string]*wasm.Pool{},
 	}
 }
 
 // Extract parses src as language l. An error means the file could not be
-// parsed, for example because it hit the time or memory limit.
+// parsed, for example because it hit the time or memory limit. It wraps
+// ErrTimeout when the parse ran out of time and ErrGrammar when the grammar
+// failed to load.
 func (e *Engine) Extract(ctx context.Context, l lang.Language, src []byte) (symbols.File, error) {
 	pool := e.pool(l)
 	inst, err := pool.Get(ctx)
@@ -117,7 +150,7 @@ func (e *Engine) pool(l lang.Language) *wasm.Pool {
 	defer e.mu.Unlock()
 	p, ok := e.pools[l.ID]
 	if !ok {
-		p = wasm.NewPool(e.rt, e.core, wasm.NewModule(l.Wasm), l.Symbol)
+		p = wasm.NewPool(e.rt, e.core, wasm.NewModule(l.Wasm), l.Symbol, wasm.WithParseTimeout(e.parseTimeout))
 		e.pools[l.ID] = p
 	}
 	return p

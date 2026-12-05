@@ -300,6 +300,8 @@ func TestFailuresBreakOnlyTheInstance(t *testing.T) {
 			defer cancel()
 			if _, err := inst.Parse(ctx, src); err == nil {
 				t.Fatal("parse succeeded, want an error")
+			} else if errors.Is(err, wasm.ErrTimeout) {
+				t.Fatalf("err = %v, a failure outside the parse timeout must not wrap ErrTimeout", err)
 			}
 			if _, err := inst.Parse(context.Background(), []byte("package p")); !errors.Is(err, wasm.ErrBroken) {
 				t.Fatalf("later parse: err = %v, want ErrBroken", err)

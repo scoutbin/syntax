@@ -20,7 +20,9 @@ var (
 	// memory-cap failure the instance state is unknown, so every later call fails
 	// and the caller must discard it.
 	ErrBroken = errors.New("wasm instance is broken")
-	errClosed = fmt.Errorf("%w: closed", ErrBroken)
+	// ErrTimeout wraps the error of a Parse that ran out of the pool's parse timeout.
+	ErrTimeout = errors.New("parse timed out")
+	errClosed  = fmt.Errorf("%w: closed", ErrBroken)
 )
 
 // Instance is one core with one grammar loaded. It is not safe for concurrent use.
@@ -298,17 +300,26 @@ func (i *Instance) read(ptr, n uint32) ([]byte, error) {
 }
 
 // Parse parses src and returns the syntax tree. Close it when done. An instance from a
-// Pool also gives up after the pool's parse timeout.
+// Pool also gives up after the pool's parse timeout, and the error then wraps ErrTimeout.
 func (i *Instance) Parse(ctx context.Context, src []byte) (*Tree, error) {
 	ptr, err := i.put(ctx, src, 0)
 	if err != nil {
 		return nil, err
 	}
+	pctx := ctx
 	if i.parseTimeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, i.parseTimeout)
+		pctx, cancel = context.WithTimeout(ctx, i.parseTimeout)
 		defer cancel()
 	}
+	tree, err := i.parse(pctx, ptr, src)
+	if err != nil && ctx.Err() == nil && errors.Is(pctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("%w: %w", ErrTimeout, err)
+	}
+	return tree, err
+}
+
+func (i *Instance) parse(ctx context.Context, ptr uint32, src []byte) (*Tree, error) {
 	tree, err := i.callInterruptible(ctx, i.fn.parse, uint64(i.lang), uint64(ptr), uint64(len(src)))
 	if err != nil {
 		return nil, err

@@ -15,8 +15,12 @@ import (
 // DefaultParseTimeout is the time limit of one parse.
 const DefaultParseTimeout = 2 * time.Second
 
-// ErrPoolClosed is returned by Get after Close.
-var ErrPoolClosed = errors.New("wasm pool is closed")
+var (
+	// ErrPoolClosed is returned by Get after Close.
+	ErrPoolClosed = errors.New("wasm pool is closed")
+	// ErrGrammar is returned by Get when the grammar could not be prepared.
+	ErrGrammar = errors.New("grammar failed to load")
+)
 
 // Module is an embedded, gzipped WebAssembly module that is decompressed on first use.
 // Share one Module between the pools that need it, such as the core.
@@ -108,24 +112,27 @@ func (p *Pool) prepare(ctx context.Context) error {
 			p.onCompile(p.symbol)
 		}
 		// The result is cached for every caller, so it must not depend on this caller's ctx.
-		ctx := context.WithoutCancel(ctx)
-		if p.rawCore, p.err = p.core.bytes(); p.err != nil {
-			p.err = fmt.Errorf("core: %w", p.err)
-			return
-		}
-		if p.rawSide, p.err = p.side.bytes(); p.err != nil {
-			p.err = fmt.Errorf("%s: %w", p.symbol, p.err)
-			return
-		}
-		if _, p.err = p.rt.compile(ctx, p.rawCore); p.err != nil {
-			p.err = fmt.Errorf("compile core: %w", p.err)
-			return
-		}
-		if _, p.err = p.rt.compile(ctx, p.rawSide); p.err != nil {
-			p.err = fmt.Errorf("compile %s: %w", p.symbol, p.err)
+		if err := p.build(context.WithoutCancel(ctx)); err != nil {
+			p.err = fmt.Errorf("%w: %w", ErrGrammar, err)
 		}
 	})
 	return p.err
+}
+
+func (p *Pool) build(ctx context.Context) (err error) {
+	if p.rawCore, err = p.core.bytes(); err != nil {
+		return fmt.Errorf("core: %w", err)
+	}
+	if p.rawSide, err = p.side.bytes(); err != nil {
+		return fmt.Errorf("%s: %w", p.symbol, err)
+	}
+	if _, err = p.rt.compile(ctx, p.rawCore); err != nil {
+		return fmt.Errorf("compile core: %w", err)
+	}
+	if _, err = p.rt.compile(ctx, p.rawSide); err != nil {
+		return fmt.Errorf("compile %s: %w", p.symbol, err)
+	}
+	return nil
 }
 
 // Get returns an idle instance or links a new one. At the cap it waits for a Put or
