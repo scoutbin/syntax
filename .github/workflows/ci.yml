@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Superseded pull request runs are cancelled. Pushes to main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     name: test (${{ matrix.os }})
@@ -14,8 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-26, windows-2025]
     steps:
+      # gofmt rejects CRLF, which Git for Windows checks out by default.
+      - name: Check out with LF line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -25,3 +33,16 @@ jobs:
           cache: false
       - run: scripts/ci.sh
         shell: bash
+  security:
+    uses: scoutbin/spine/.github/workflows/security.yml@22360fa38493a26a4a953f64788337124d3f73e4 # v0.0.0-20261211130449-22360fa38493
+  workflow-lint:
+    uses: scoutbin/spine/.github/workflows/workflow-lint.yml@22360fa38493a26a4a953f64788337124d3f73e4 # v0.0.0-20261211130449-22360fa38493
+  ci-ok:
+    if: always()
+    needs: [test, security, workflow-lint]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - run: case " $RESULTS " in *" failure "* | *" cancelled "*) echo "::error::a job did not pass ($RESULTS)"; exit 1 ;; esac
