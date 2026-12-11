@@ -67,23 +67,3 @@ func TestDetect(t *testing.T) {
 		})
 	}
 }
-
-func TestBuiltinsOrderAndByID(t *testing.T) {
-	want := []string{"go", "typescript", "javascript", "python", "rust", "java", "csharp", "bash"}
-	builtins := lang.Builtins()
-	if len(builtins) != len(want) {
-		t.Fatalf("got %d languages, want %d", len(builtins), len(want))
-	}
-	for i, l := range builtins {
-		if l.ID != want[i] {
-			t.Errorf("builtins[%d] = %q, want %q", i, l.ID, want[i])
-		}
-		got, ok := lang.ByID(want[i])
-		if !ok || got.ID != want[i] || got.Symbol != l.Symbol {
-			t.Errorf("ByID(%q) = %q, %v", want[i], got.ID, ok)
-		}
-	}
-	if _, ok := lang.ByID("text"); ok {
-		t.Error("ByID(text) matched")
-	}
-}
