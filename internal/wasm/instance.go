@@ -403,15 +403,11 @@ func (i *Instance) loadCaptureNames(ctx context.Context, q *Query, scratch uint3
 		if err != nil {
 			return err
 		}
-		length, err := i.read(scratch, 4)
+		text, err := i.readString(scratch, uint32(name))
 		if err != nil {
 			return err
 		}
-		text, err := i.read(uint32(name), binary.LittleEndian.Uint32(length))
-		if err != nil {
-			return err
-		}
-		q.names = append(q.names, string(text))
+		q.names = append(q.names, text)
 	}
 	return nil
 }
@@ -477,15 +473,10 @@ func (i *Instance) SymbolName(ctx context.Context, symbol uint32) (string, error
 	if err != nil {
 		return "", err
 	}
-	length, err := i.read(uint32(ptr), 4)
+	name, err := i.readString(uint32(ptr), uint32(text))
 	if err != nil {
 		return "", err
 	}
-	raw, err := i.read(uint32(text), binary.LittleEndian.Uint32(length))
-	if err != nil {
-		return "", err
-	}
-	name := string(raw)
 	if err := i.free(ctx, uint32(ptr)); err != nil {
 		return "", err
 	}
@@ -494,6 +485,20 @@ func (i *Instance) SymbolName(ctx context.Context, symbol uint32) (string, error
 	}
 	i.symbolNames[symbol] = name
 	return name, nil
+}
+
+// readString copies the string at text, whose byte length the guest wrote as a
+// little-endian word at lenPtr.
+func (i *Instance) readString(lenPtr, text uint32) (string, error) {
+	length, err := i.read(lenPtr, 4)
+	if err != nil {
+		return "", err
+	}
+	raw, err := i.read(text, binary.LittleEndian.Uint32(length))
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
 }
 
 // fill runs a host call that writes records of size bytes into buf and returns

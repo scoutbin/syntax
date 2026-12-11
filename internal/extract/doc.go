@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/scoutbin/syntax/symbols"
@@ -78,12 +79,7 @@ func (b *builder) commentAbove(s commentSyntax, n int) []string {
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(s, p) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) })
 }
 
 // clean joins captured or scanned doc text into lines without comment markers or string

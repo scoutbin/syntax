@@ -30,10 +30,8 @@ func (b *builder) exported(d *definition, name string) bool {
 			return !strings.HasPrefix(name, "#") && !slices.Contains(b.hiddenMembers, d.span) &&
 				(d.parent.exported || b.exported(d.parent, b.text(d.parent.name)))
 		}
-		for _, decl := range b.exportDecls {
-			if decl == d.span {
-				return true
-			}
+		if slices.Contains(b.exportDecls, d.span) {
+			return true
 		}
 		return d.parent == nil && b.exportNames[name]
 	case "rust":

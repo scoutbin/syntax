@@ -78,15 +78,9 @@ func (i *Instance) loadStrings(ctx context.Context, q *Query, scratch uint32) ([
 		if err != nil {
 			return nil, err
 		}
-		length, err := i.read(scratch, 4)
-		if err != nil {
+		if strs[id], err = i.readString(scratch, uint32(ptr)); err != nil {
 			return nil, err
 		}
-		text, err := i.read(uint32(ptr), binary.LittleEndian.Uint32(length))
-		if err != nil {
-			return nil, err
-		}
-		strs[id] = string(text)
 	}
 	return strs, nil
 }

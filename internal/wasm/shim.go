@@ -68,11 +68,7 @@ func appendSection(b []byte, id byte, payload []byte) []byte {
 func appendVec(b []byte, n int) []byte { return binary.AppendUvarint(b, uint64(n)) }
 
 func appendValueTypes(b []byte, ts []api.ValueType) []byte {
-	b = appendVec(b, len(ts))
-	for _, t := range ts {
-		b = append(b, t)
-	}
-	return b
+	return append(appendVec(b, len(ts)), ts...)
 }
 
 func appendConst(b []byte, v uint32) []byte {

@@ -25,24 +25,17 @@ var (
 // Module is an embedded, gzipped WebAssembly module that is decompressed on first use.
 // Share one Module between the pools that need it, such as the core.
 type Module struct {
-	gz   []byte
-	once sync.Once
-	raw  []byte
-	err  error
+	bytes func() ([]byte, error)
 }
 
-func NewModule(gz []byte) *Module { return &Module{gz: gz} }
-
-func (m *Module) bytes() ([]byte, error) {
-	m.once.Do(func() {
-		r, err := gzip.NewReader(bytes.NewReader(m.gz))
+func NewModule(gz []byte) *Module {
+	return &Module{bytes: sync.OnceValues(func() ([]byte, error) {
+		r, err := gzip.NewReader(bytes.NewReader(gz))
 		if err != nil {
-			m.err = err
-			return
+			return nil, err
 		}
-		m.raw, m.err = io.ReadAll(r)
-	})
-	return m.raw, m.err
+		return io.ReadAll(r)
+	})}
 }
 
 type poolConfig struct {
