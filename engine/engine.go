@@ -121,6 +121,32 @@ func (e *Engine) Nodes(ctx context.Context, l lang.Language, src []byte) ([]Node
 		return nil, err
 	}
 	defer tree.Close(ctx)
+	return nodes(ctx, inst, tree)
+}
+
+// ExtractNodes is Extract and Nodes on one parse. The nodes are returned only
+// when want accepts the extracted file, and are nil otherwise.
+func (e *Engine) ExtractNodes(ctx context.Context, l lang.Language, src []byte, want func(symbols.File) bool) (symbols.File, []Node, error) {
+	pool := e.pool(l)
+	inst, err := pool.Get(ctx)
+	if err != nil {
+		return symbols.File{}, nil, err
+	}
+	defer pool.Put(ctx, inst)
+	tree, err := inst.Parse(ctx, src)
+	if err != nil {
+		return symbols.File{}, nil, err
+	}
+	defer tree.Close(ctx)
+	f, err := extract.Tree(ctx, inst, l, tree, src)
+	if err != nil || !want(f) {
+		return f, nil, err
+	}
+	ns, err := nodes(ctx, inst, tree)
+	return f, ns, err
+}
+
+func nodes(ctx context.Context, inst *wasm.Instance, tree *wasm.Tree) ([]Node, error) {
 	raw, err := inst.Nodes(ctx, tree)
 	if err != nil {
 		return nil, err

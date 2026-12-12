@@ -2,10 +2,12 @@ package engine_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/scoutbin/syntax/engine"
 	"github.com/scoutbin/syntax/lang"
+	"github.com/scoutbin/syntax/symbols"
 )
 
 func nodes(t *testing.T, id, src string) []engine.Node {
@@ -92,6 +94,49 @@ func TestNodesSyntaxError(t *testing.T) {
 				}
 			}
 			t.Fatal("no ERROR node")
+		})
+	}
+}
+
+func TestExtractNodes(t *testing.T) {
+	const src = "package p\nfunc f(a, b bool) bool { return a && b }\n"
+	testcases := []struct {
+		name string
+		want bool
+	}{
+		{"accepted", true},
+		{"declined", false},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			e := engine.New(ctx, "")
+			t.Cleanup(func() { e.Close(ctx) })
+			l, _ := lang.ByID("go")
+			wantNodes, err := e.Nodes(ctx, l, []byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantFile, err := e.Extract(ctx, l, []byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, got, err := e.ExtractNodes(ctx, l, []byte(src), func(symbols.File) bool { return tc.want })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(file, wantFile) {
+				t.Fatalf("file %+v, want %+v", file, wantFile)
+			}
+			if !tc.want {
+				if got != nil {
+					t.Fatalf("got %d nodes, want none", len(got))
+				}
+				return
+			}
+			if !reflect.DeepEqual(got, wantNodes) {
+				t.Fatalf("nodes differ from Nodes")
+			}
 		})
 	}
 }

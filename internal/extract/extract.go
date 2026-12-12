@@ -23,10 +23,11 @@ func File(ctx context.Context, inst *wasm.Instance, l lang.Language, src []byte)
 		return symbols.File{}, err
 	}
 	defer tree.Close(ctx)
-	return extractTree(ctx, inst, l, tree, src)
+	return Tree(ctx, inst, l, tree, src)
 }
 
-func extractTree(ctx context.Context, inst *wasm.Instance, l lang.Language, tree *wasm.Tree, src []byte) (symbols.File, error) {
+// Tree extracts the symbols of an already parsed tree.
+func Tree(ctx context.Context, inst *wasm.Instance, l lang.Language, tree *wasm.Tree, src []byte) (symbols.File, error) {
 	partial, err := inst.HasError(ctx, tree)
 	if err != nil {
 		return symbols.File{}, err

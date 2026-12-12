@@ -158,7 +158,7 @@ func Snippet(ctx context.Context, inst *wasm.Instance, l lang.Language, src []by
 		return shape.Shape{}, false, err
 	}
 	defer tree.Close(ctx)
-	f, err := extractTree(ctx, inst, l, tree, src)
+	f, err := Tree(ctx, inst, l, tree, src)
 	if err != nil || f.Partial {
 		return shape.Shape{}, false, err
 	}
