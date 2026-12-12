@@ -138,7 +138,7 @@ func (q *Query) CaptureName(index uint32) string { return q.names[index] }
 
 // newInstance instantiates the core and runs its initializer.
 func newInstance(ctx context.Context, rt *Runtime, compiled wazero.CompiledModule) (*Instance, error) {
-	mod, err := rt.rt.InstantiateModule(ctx, compiled, wazero.NewModuleConfig().WithName("").WithStartFunctions())
+	mod, err := rt.rt.InstantiateModule(withMemory(ctx), compiled, wazero.NewModuleConfig().WithName("").WithStartFunctions())
 	if err != nil {
 		return nil, fmt.Errorf("instantiate core: %w", err)
 	}
@@ -253,10 +253,19 @@ func (i *Instance) callInterruptible(ctx context.Context, f api.Function, args .
 	if err := ctx.Err(); err != nil {
 		return 0, i.fail(err)
 	}
-	stop := context.AfterFunc(ctx, func() { i.mem.WriteUint32Le(i.cancel, 1) })
+	written := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(written)
+		i.mem.WriteUint32Le(i.cancel, 1)
+	})
 	res, err := i.call(ctx, f, args...)
-	if !stop() && err == nil {
-		err = i.fail(ctx.Err())
+	if !stop() {
+		// The write must be done before the instance can be closed, which
+		// releases its memory.
+		<-written
+		if err == nil {
+			err = i.fail(ctx.Err())
+		}
 	}
 	return res, err
 }

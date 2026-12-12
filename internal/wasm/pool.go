@@ -15,8 +15,6 @@ import (
 // DefaultParseTimeout is the time limit of one parse.
 const DefaultParseTimeout = 2 * time.Second
 
-const defaultMaxInstances = 2
-
 var (
 	// ErrPoolClosed is returned by Get after Close.
 	ErrPoolClosed = errors.New("wasm pool is closed")
@@ -50,8 +48,7 @@ type poolConfig struct {
 type PoolOption func(*poolConfig)
 
 // WithMaxInstances caps the instances of the pool, idle and in use. The default is
-// defaultMaxInstances: every instance compiles its own queries and reserves its own
-// memory, which costs more than a further instance saves.
+// the number of CPUs, up to defaultMaxInstances.
 func WithMaxInstances(n int) PoolOption {
 	return func(c *poolConfig) { c.max = n }
 }
