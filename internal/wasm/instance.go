@@ -27,13 +27,12 @@ var (
 
 // Instance is one core with one grammar loaded. It is not safe for concurrent use.
 type Instance struct {
-	mods     []api.Module // in creation order, closed in reverse
-	compiled []wazero.CompiledModule
-	mem      api.Memory
-	fn       glue
-	lang     uint32
-	cancel   uint32 // address of the word that stops a running parse or query
-	broken   error
+	mods   []api.Module // in creation order, closed in reverse
+	mem    api.Memory
+	fn     glue
+	lang   uint32
+	cancel uint32 // address of the word that stops a running parse or query
+	broken error
 
 	parseTimeout time.Duration // zero means Parse is bounded only by its ctx
 
@@ -581,9 +580,6 @@ func (i *Instance) Close(ctx context.Context) error {
 	for n := len(i.mods) - 1; n >= 0; n-- {
 		errs = append(errs, i.mods[n].Close(ctx))
 	}
-	for _, c := range i.compiled {
-		errs = append(errs, c.Close(ctx))
-	}
-	i.mods, i.compiled, i.queries = nil, nil, nil
+	i.mods, i.queries = nil, nil
 	return errors.Join(errs...)
 }

@@ -15,6 +15,8 @@ import (
 // DefaultParseTimeout is the time limit of one parse.
 const DefaultParseTimeout = 2 * time.Second
 
+const defaultMaxInstances = 2
+
 var (
 	// ErrPoolClosed is returned by Get after Close.
 	ErrPoolClosed = errors.New("wasm pool is closed")
@@ -48,7 +50,8 @@ type poolConfig struct {
 type PoolOption func(*poolConfig)
 
 // WithMaxInstances caps the instances of the pool, idle and in use. The default is
-// runtime.NumCPU().
+// defaultMaxInstances: every instance compiles its own queries and reserves its own
+// memory, which costs more than a further instance saves.
 func WithMaxInstances(n int) PoolOption {
 	return func(c *poolConfig) { c.max = n }
 }
@@ -78,16 +81,19 @@ type Pool struct {
 	rawSide []byte
 	err     error
 
-	slots chan struct{} // one token per instance in use
-	mu    sync.Mutex
-	idle  []*Instance
-	done  bool
+	max     int
+	mu      sync.Mutex
+	idle    []*Instance
+	total   int // instances alive or being linked
+	linking bool
+	changed chan struct{} // closed when idle, total or linking changes
+	done    bool
 }
 
 // NewPool returns a pool of instances of the grammar in side, which exports symbol, on
 // top of core.
 func NewPool(rt *Runtime, core, side *Module, symbol string, opts ...PoolOption) *Pool {
-	c := poolConfig{max: runtime.NumCPU(), parseTimeout: DefaultParseTimeout}
+	c := poolConfig{max: min(runtime.NumCPU(), defaultMaxInstances), parseTimeout: DefaultParseTimeout}
 	for _, opt := range opts {
 		opt(&c)
 	}
@@ -95,7 +101,8 @@ func NewPool(rt *Runtime, core, side *Module, symbol string, opts ...PoolOption)
 		rt: rt, core: core, side: side, symbol: symbol,
 		parseTimeout: c.parseTimeout,
 		onCompile:    c.onCompile,
-		slots:        make(chan struct{}, max(c.max, 1)),
+		max:          max(c.max, 1),
+		changed:      make(chan struct{}),
 	}
 }
 
@@ -128,37 +135,66 @@ func (p *Pool) build(ctx context.Context) (err error) {
 	return nil
 }
 
-// Get returns an idle instance or links a new one. At the cap it waits for a Put or
-// for ctx to end. Give every instance back with Put.
+// Get returns an idle instance or links a new one. Only one instance is linked at a
+// time, so a burst of callers shares the instances that become free instead of each
+// linking its own. At the cap it waits for a Put or for ctx to end. Give every
+// instance back with Put.
 func (p *Pool) Get(ctx context.Context) (*Instance, error) {
 	if err := p.prepare(ctx); err != nil {
 		return nil, err
 	}
-	select {
-	case p.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	p.mu.Lock()
-	if p.done {
+	for {
+		p.mu.Lock()
+		if p.done {
+			p.mu.Unlock()
+			return nil, ErrPoolClosed
+		}
+		if n := len(p.idle); n > 0 {
+			inst := p.idle[n-1]
+			p.idle = p.idle[:n-1]
+			p.mu.Unlock()
+			return inst, nil
+		}
+		if !p.linking && p.total < p.max {
+			p.linking = true
+			p.total++
+			p.mu.Unlock()
+			return p.link(ctx)
+		}
+		changed := p.changed
 		p.mu.Unlock()
-		<-p.slots
-		return nil, ErrPoolClosed
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-	if n := len(p.idle); n > 0 {
-		inst := p.idle[n-1]
-		p.idle = p.idle[:n-1]
-		p.mu.Unlock()
-		return inst, nil
-	}
-	p.mu.Unlock()
+}
+
+func (p *Pool) link(ctx context.Context) (*Instance, error) {
 	inst, err := Link(ctx, p.rt, p.rawCore, p.rawSide, p.symbol)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.linking = false
 	if err != nil {
-		<-p.slots
+		p.total--
+	} else if p.done {
+		p.total--
+		inst.Close(ctx)
+		err = ErrPoolClosed
+	}
+	p.signal()
+	if err != nil {
 		return nil, err
 	}
 	inst.parseTimeout = p.parseTimeout
 	return inst, nil
+}
+
+// signal wakes the callers waiting in Get. The caller holds mu.
+func (p *Pool) signal() {
+	close(p.changed)
+	p.changed = make(chan struct{})
 }
 
 // Put gives inst back. A broken instance, or any instance of a closed pool, is closed
@@ -168,12 +204,14 @@ func (p *Pool) Put(ctx context.Context, inst *Instance) {
 	keep := inst.broken == nil && !p.done
 	if keep {
 		p.idle = append(p.idle, inst)
+	} else {
+		p.total--
 	}
+	p.signal()
 	p.mu.Unlock()
 	if !keep {
 		inst.Close(ctx)
 	}
-	<-p.slots
 }
 
 // Close closes the idle instances. Instances in use are closed when they are put back.
@@ -181,6 +219,8 @@ func (p *Pool) Close(ctx context.Context) error {
 	p.mu.Lock()
 	idle := p.idle
 	p.idle, p.done = nil, true
+	p.total -= len(idle)
+	p.signal()
 	p.mu.Unlock()
 	var errs []error
 	for _, inst := range idle {

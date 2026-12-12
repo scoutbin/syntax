@@ -115,14 +115,12 @@ func (i *Instance) link(ctx context.Context, rt *Runtime, coreModule, sideModule
 	return i.setLanguage(ctx, symbol, side.ExportedFunction(symbol))
 }
 
-// instantiateShim builds, compiles and instantiates s against the core. The
-// instance owns both modules.
+// instantiateShim instantiates s against the core. The runtime owns the compiled shim.
 func (i *Instance) instantiateShim(ctx context.Context, rt *Runtime, s shim) (api.Module, error) {
-	compiled, err := rt.build(ctx, s.encode())
+	compiled, err := rt.compile(ctx, s.encode())
 	if err != nil {
 		return nil, fmt.Errorf("compile shim: %w", err)
 	}
-	i.compiled = append(i.compiled, compiled)
 	core := i.mods[0]
 	resolve := experimental.WithImportResolver(ctx, func(name string) api.Module {
 		if name == "core" {
