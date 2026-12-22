@@ -34,9 +34,9 @@ jobs:
       - run: scripts/ci.sh
         shell: bash
   security:
-    uses: scoutbin/spine/.github/workflows/security.yml@b2107a4b0b49cc22955458a4c751d696b6632fe6 # v0.0.0-20261211152828-b2107a4b0b49
+    uses: scoutbin/spine/.github/workflows/security.yml@78453082c705c39a5a4f11fac05cfac876432ad8 # v0.0.0-20261222143342-78453082c705
   workflow-lint:
-    uses: scoutbin/spine/.github/workflows/workflow-lint.yml@b2107a4b0b49cc22955458a4c751d696b6632fe6 # v0.0.0-20261211152828-b2107a4b0b49
+    uses: scoutbin/spine/.github/workflows/workflow-lint.yml@78453082c705c39a5a4f11fac05cfac876432ad8 # v0.0.0-20261222143342-78453082c705
   ci-ok:
     if: always()
     needs: [test, security, workflow-lint]
